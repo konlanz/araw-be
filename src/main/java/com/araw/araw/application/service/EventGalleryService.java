@@ -252,8 +252,8 @@ public class EventGalleryService {
 
     private Event requireCompletableEvent(UUID eventId) {
         Event event = getEvent(eventId);
-        if (event.getStatus() != EventStatus.COMPLETED) {
-            throw new DomainValidationException("Gallery uploads are only allowed for completed events.");
+        if (event.getStatus() == EventStatus.CANCELLED) {
+            throw new DomainValidationException("Gallery cannot be edited for a cancelled event.");
         }
         return event;
     }

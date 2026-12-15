@@ -92,7 +92,7 @@ public interface EventMapper {
     List<GalleryImageDto> toGalleryImageDtoList(List<GalleryImage> images);
     GalleryVideoDto toGalleryVideoDto(GalleryVideo video);
     List<GalleryVideoDto> toGalleryVideoDtoList(List<GalleryVideo> videos);
-    @Mapping(target = "participantId", source = "participant.id")
+    @Mapping(target = "participantId", expression = "java(highlight.getParticipant() != null ? highlight.getParticipant().getId() : null)")
     @Mapping(target = "participantName", expression = "java(highlight.getParticipant() != null ? highlight.getParticipant().getFullName() : null)")
     EventParticipantHighlightDto toEventParticipantHighlightDto(EventParticipantHighlight highlight);
     List<EventParticipantHighlightDto> toEventParticipantHighlightDtoList(List<EventParticipantHighlight> highlights);
