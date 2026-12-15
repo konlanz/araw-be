@@ -1,0 +1,8 @@
+.git
+.idea
+.run
+.env
+.env.*
+target
+*.log
+*.pid
