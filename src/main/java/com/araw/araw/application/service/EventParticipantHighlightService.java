@@ -54,11 +54,18 @@ public class EventParticipantHighlightService {
     public EventParticipantHighlightDto createHighlight(UUID eventId,
                                                         CreateEventParticipantHighlightRequest request,
                                                         MultipartFile photo) {
-        Event event = requireCompletedEvent(eventId);
-        Participant participant = getParticipant(request.getParticipantId());
+        Event event = requireHighlightEditableEvent(eventId);
 
-        if (highlightRepository.findByEventIdAndParticipantId(eventId, participant.getId()).isPresent()) {
-            throw new DomainValidationException("Participant is already featured for this event");
+        Participant participant = null;
+        if (request.getParticipantId() != null) {
+            participant = getParticipant(request.getParticipantId());
+            if (highlightRepository.findByEventIdAndParticipantId(eventId, participant.getId()).isPresent()) {
+                throw new DomainValidationException("Participant is already featured for this event");
+            }
+        } else {
+            if (request.getHeadline() == null || request.getHeadline().isBlank()) {
+                throw new DomainValidationException("Add a headline (e.g. speaker name) when not linking an enrolled participant.");
+            }
         }
 
         EventParticipantHighlight highlight = EventParticipantHighlight.builder()
@@ -181,10 +188,10 @@ public class EventParticipantHighlightService {
         }
     }
 
-    private Event requireCompletedEvent(UUID eventId) {
+    private Event requireHighlightEditableEvent(UUID eventId) {
         Event event = getEvent(eventId);
-        if (event.getStatus() != EventStatus.COMPLETED) {
-            throw new DomainValidationException("Participant highlights can only be added after the event is completed");
+        if (event.getStatus() == EventStatus.CANCELLED) {
+            throw new DomainValidationException("Highlights cannot be edited for a cancelled event.");
         }
         return event;
     }

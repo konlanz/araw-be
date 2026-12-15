@@ -28,7 +28,7 @@ public class EventParticipantHighlight {
     private Event event;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "participant_id", nullable = false)
+    @JoinColumn(name = "participant_id", nullable = true)
     private Participant participant;
 
     @Column(name = "headline")

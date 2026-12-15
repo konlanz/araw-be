@@ -1,6 +1,5 @@
 package com.araw.araw.application.dto.event;
 
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.*;
 
@@ -12,7 +11,7 @@ import java.util.UUID;
 @AllArgsConstructor
 public class CreateEventParticipantHighlightRequest {
 
-    @NotNull(message = "Participant ID is required")
+    /** When null, this highlight is a guest speaker; set headline to their name. */
     private UUID participantId;
 
     @Size(max = 160, message = "Headline must not exceed 160 characters")
