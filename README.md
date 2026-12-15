@@ -15,11 +15,9 @@ Domain-driven Spring Boot backend for the African Women Researchers platform. It
 - **Cross-cutting**: Email and media storage sit behind services (`TemplatedEmailService`, `MediaStorageService`) injected into application services; tests use in-memory infra and stubbed config.
 
 ### Prerequisites
-- Java 21+ (project targets Java 25 to align with `pom.xml`)
-- Maven 3.9+
-- PostgreSQL (default dev DSN `jdbc:postgresql://localhost:5432/springboot_db`)
-- MinIO server (defaults to `http://localhost:9000`, bucket `araw-media`)
-- Gmail SMTP credentials with an app password for `spring.mail.*`
+- Docker Engine with Docker Compose v2
+
+The Docker image builds the project using Java 21 and runs it as an unprivileged user. You do not need Java or Maven installed on the host.
 
 ### Configuration
 Override with environment variables or profile-specific `application.yml`.
@@ -32,56 +30,50 @@ Override with environment variables or profile-specific `application.yml`.
 | Media URLs | `MINIO_PRESIGNED_EXPIRY_MINUTES` | `60` |
 | Notifications | `PUBLICATION_NOTIFICATION_RECIPIENTS`, `PUBLICATION_SITE_URL`, `PUBLICATION_NOTIFICATION_FROM` | _(none)_, `https://www.ara-w.org`, _(derived from `spring.mail.username`)_ |
 | Notifications Email | `APPLICATION_BASE_URL`, `FEEDBACK_BASE_URL` | `https://apply.ara-w.org/events`, _(none)_ |
-| Gmail SMTP | `MAIL_USERNAME`, `MAIL_PASSWORD` | _(none)_ |
+| Gmail SMTP | `MAIL_USERNAME`, `MAIL_PASSWORD` | _(none; email notifications stay unconfigured until supplied)_ |
 
 Test profile (`src/test/resources/application.yml`) runs in-memory H2, disables publication emails, and points mail to a dummy SMTP host.
 
-### Running Locally
-```bash
-mvn spring-boot:run
+### Run the complete stack
+
+Copy `.env.example` to `.env` locally or `.env.deploy` on the server, then set strong values for these required variables:
+
+```dotenv
+POSTGRES_PASSWORD=replace-with-a-long-random-password
+MINIO_ROOT_PASSWORD=replace-with-another-long-random-password
+GOOGLE_CLIENT_ID=your-google-oauth-client-id
+GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
 ```
-Use `docker compose` to spin up PostgreSQL and MinIO if desired. Ensure MinIO credentials match the defaults or override via environment variables.
 
-```bash
-# launch both backing services (data persists in named volumes)
-docker compose up -d postgres minio
-```
+Optional settings include `POSTGRES_DB`, `POSTGRES_USER`, `MINIO_ROOT_USER`, `MINIO_BUCKET`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `CORS_ALLOWED_ORIGINS`, and `PUBLICATION_NOTIFICATIONS_ENABLED=true` when SMTP is configured. Keep environment files private; they are excluded from the Docker build context and Git.
 
-If using custom `POSTGRES_*` credentials from `.env.deploy`, either run `./deploy-backend.sh` directly or source `.env.deploy` before manually running `docker compose`; Postgres only applies `POSTGRES_USER` / `POSTGRES_PASSWORD` the first time the data volume is initialized.
-
-The MinIO console is available at `http://localhost:${HOST_MINIO_CONSOLE_PORT:-9901}` with the credentials `minioadmin` / `minioadmin` (or whatever you set in `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`). Create the `araw-media` bucket once and the API will reuse it for uploads.
-
-For servers where Postgres/MinIO default ports are already in use, this project supports configurable host ports:
-
-- `HOST_POSTGRES_PORT` (default `55432`)
-- `HOST_MINIO_API_PORT` (default `9900`)
-- `HOST_MINIO_CONSOLE_PORT` (default `9901`)
-
-To bootstrap backend services and start the API in one command:
+Start the API, PostgreSQL, and MinIO together:
 
 ```bash
 ./deploy-backend.sh
 ```
 
-You must provide `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (in shell env or `.env.deploy`).
+The containers run detached, restart after crashes and host reboots, and retain PostgreSQL and uploaded media in named Docker volumes. They remain running until stopped with `./stop-backend.sh` or `docker compose stop`. Stopping does not delete data. The API binds to `127.0.0.1:8081` by default for a host reverse proxy; MinIO Console is on `127.0.0.1:9901`.
 
-`deploy-backend.sh` requires a **Java 21 JDK** on the server (not just a JRE). If compilation fails with `release version 21 not supported`, install JDK 21 and/or set `JAVA_HOME` explicitly.
+Port overrides: `HOST_BACKEND_PORT` (8081), `HOST_POSTGRES_PORT` (55432), `HOST_MINIO_API_PORT` (9900), and `HOST_MINIO_CONSOLE_PORT` (9901).
 
-`.env.deploy` is sourced with `set -a` so variables are **exported** for `docker compose` interpolation (important: compose does not read `.env.deploy` automatically).
-
-If Postgres was first initialized with a different password than your current `.env.deploy`, you must either:
-- rotate the DB user password inside Postgres to match, or
-- recreate the Postgres volume (destructive): `docker compose -f compose.yaml down && docker volume rm araw-postgres-data` (this deletes DB data)
-
-Operational helpers:
+Useful commands:
 
 ```bash
-# stop the running backend process (uses .run/backend.pid)
-./stop-backend.sh
-
-# stop + deploy/start again
+docker compose --env-file .env.deploy ps
+docker compose --env-file .env.deploy logs -f backend
 ./restart-backend.sh
+./stop-backend.sh
 ```
+
+### Automatic server deployment
+
+`.github/workflows/deploy.yml` deploys each push to `main` over SSH, then builds and starts the Compose stack on the server. Enable it by setting the GitHub Actions repository variable `BACKEND_DEPLOY_ENABLED` to `true`, then configure these repository secrets:
+
+- `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, and `DEPLOY_KNOWN_HOSTS` (the verified SSH host key entry)
+- Optional `DEPLOY_PORT` (defaults to 22) and `DEPLOY_PATH` (defaults to `/opt/araw-backend`)
+
+Install Docker Engine and Compose v2 on the server, create `DEPLOY_PATH/.env.deploy` with the required application secrets above, and point `api.ara-w.org` through the server's HTTPS reverse proxy to `127.0.0.1:8081`. The first workflow run creates the checkout directory. The deployment account must have Docker access and permission to write that directory. A new deployment rebuilds the backend and leaves database and media volumes in place. Use `workflow_dispatch` after enabling the variable to deploy the current `main` revision immediately.
 
 ### API Overview
 

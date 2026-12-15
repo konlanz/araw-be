@@ -1,34 +1,83 @@
 services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: araw-backend:local
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-springboot_db}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or .env.deploy}
+      SPRING_JPA_HIBERNATE_DDL_AUTO: ${SPRING_JPA_HIBERNATE_DDL_AUTO:-update}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_BUCKET: ${MINIO_BUCKET:-araw-media}
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env or .env.deploy}
+      MINIO_REGION: ${MINIO_REGION:-us-east-1}
+      MINIO_SECURE: "false"
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Set GOOGLE_CLIENT_ID in .env or .env.deploy}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Set GOOGLE_CLIENT_SECRET in .env or .env.deploy}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      PUBLICATION_NOTIFICATIONS_ENABLED: ${PUBLICATION_NOTIFICATIONS_ENABLED:-false}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://ara-w.org,https://www.ara-w.org}
+      PUBLICATION_NOTIFICATION_RECIPIENTS: ${PUBLICATION_NOTIFICATION_RECIPIENTS:-}
+      PUBLICATION_NOTIFICATION_FROM: ${PUBLICATION_NOTIFICATION_FROM:-}
+      PUBLICATION_SITE_URL: ${PUBLICATION_SITE_URL:-https://www.ara-w.org}
+      APPLICATION_BASE_URL: ${APPLICATION_BASE_URL:-https://apply.ara-w.org/events}
+      FEEDBACK_BASE_URL: ${FEEDBACK_BASE_URL:-}
+    ports:
+      - "127.0.0.1:${HOST_BACKEND_PORT:-8081}:8081"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8081/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
   postgres:
     image: postgres:15-alpine
-    container_name: postgres-dev
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-springboot_db}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or .env.deploy}
     ports:
-      - "${HOST_POSTGRES_PORT:-55432}:5432"
+      - "127.0.0.1:${HOST_POSTGRES_PORT:-55432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   minio:
     image: minio/minio:latest
-    container_name: minio-dev
+    restart: unless-stopped
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env or .env.deploy}
     command: server /data --console-address ":9001"
     ports:
-      - "${HOST_MINIO_API_PORT:-9900}:9000"
-      - "${HOST_MINIO_CONSOLE_PORT:-9901}:9001"
+      - "127.0.0.1:${HOST_MINIO_API_PORT:-9900}:9000"
+      - "127.0.0.1:${HOST_MINIO_CONSOLE_PORT:-9901}:9001"
     volumes:
       - minio-data:/data
       - minio-config:/root/.minio
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/ready"]
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:9000/minio/health/ready"]
       interval: 30s
-      timeout: 20s
-      retries: 3
+      timeout: 10s
+      retries: 5
+      start_period: 10s
 
 volumes:
   postgres-data:
